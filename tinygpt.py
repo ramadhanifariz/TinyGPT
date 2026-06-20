@@ -5,44 +5,35 @@ import random
 
 from transformer_blocks import Block
 
-
 print("Torch version:", torch.__version__)
 print("CUDA available:", torch.cuda.is_available())
 print("GPU name:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "None")
 
-#tokenize using Sentence piece
-import sentencepiece as spm
 
 with open("corpus.txt", "r", encoding="utf-8") as f:
     text = f.read()
 
-spm.SentencePieceTrainer.Train(
-    input="corpus.txt",
-    model_prefix="tokenizer",
-    vocab_size=40,     
-    model_type="bpe"
-)
 
-sp = spm.SentencePieceProcessor()
-sp.load("tokenizer.model")
-    
-ids = sp.encode(text, out_type=int) 
-data = torch.tensor(ids, dtype=torch.long) 
-
-print(data)
-
-vocab_size = sp.get_piece_size() 
-print(vocab_size)
+chars = sorted(list(set(text)))
+vocab_size = len(chars)
+print(f"Vocab size (Character): {vocab_size}")
 
 
+stoi = { ch:i for i,ch in enumerate(chars) }
+itos = { i:ch for i,ch in enumerate(chars) }
 
-block_size = 6 
-embedding_dim = 32
-n_heads = 2  
-n_layers = 2 
+encode = lambda s: [stoi[c] for c in s]
+decode = lambda l: ''.join([itos[i] for i in l])
+
+ids = encode(text)
+data = torch.tensor(ids, dtype=torch.long)
+
+block_size = 32 
+embedding_dim = 64
+n_heads = 4  
+n_layers = 4 
 lr = 1e-3 
-epochs = 1500  
-
+epochs = 3000  
 
 def get_batch(batch_size=16):
     ix = torch.randint(len(data) - block_size, (batch_size,))  
@@ -50,24 +41,18 @@ def get_batch(batch_size=16):
     y = torch.stack([data[i+1:i+block_size+1] for i in ix]) 
     return x, y
 
-
-
-
 class TinyGPT(nn.Module):
     def __init__(self):
         super().__init__()
         self.token_embedding = nn.Embedding(vocab_size, embedding_dim) 
-
         self.position_embedding = nn.Embedding(block_size, embedding_dim) 
         self.blocks = nn.Sequential(*[Block(embedding_dim, block_size, n_heads) for _ in range(n_layers)]) 
-
         self.ln_f = nn.LayerNorm(embedding_dim)
         self.head = nn.Linear(embedding_dim, vocab_size) 
 
     def forward(self, idx, targets=None):
         B, T = idx.shape 
         tok_emb = self.token_embedding(idx) 
-        
         pos_emb = self.position_embedding(torch.arange(T, device=idx.device))
         x = tok_emb + pos_emb  
         x = self.blocks(x) 
@@ -89,8 +74,6 @@ class TinyGPT(nn.Module):
             idx = torch.cat((idx, next_idx), dim=1)
         return idx
 
-
-
 model = TinyGPT()
 optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
 
@@ -103,20 +86,8 @@ for step in range(epochs):
     if step % 300 == 0:
         print(f"Step {step}, loss={loss.item():.4f}")
 
+context = torch.tensor([encode("hidroponik")], dtype=torch.long)
+out = model.generate(context, max_new_tokens=200) 
 
-
-
-
-import sentencepiece as spm
-sp = spm.SentencePieceProcessor()
-sp.load("tokenizer.model")
-
-context = torch.tensor([sp.encode("machine learning")], dtype=torch.long)
-
-out = model.generate(context, max_new_tokens=100)
-
-print("\nGenerated text:\n")
-
-
-generated_ids = out[0].tolist()
-print(sp.decode(generated_ids))
+print("\nGenerated text (Character-Level):\n")
+print(decode(out[0].tolist()))
