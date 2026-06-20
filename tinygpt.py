@@ -36,12 +36,12 @@ print(vocab_size)
 
 
 
-block_size = 6 
-embedding_dim = 32
-n_heads = 2  
-n_layers = 2 
+block_size = 32 
+embedding_dim = 64
+n_heads = 4  
+n_layers = 4 
 lr = 1e-3 
-epochs = 1500  
+epochs = 3000  
 
 
 def get_batch(batch_size=16):
@@ -111,7 +111,7 @@ import sentencepiece as spm
 sp = spm.SentencePieceProcessor()
 sp.load("tokenizer.model")
 
-context = torch.tensor([sp.encode("machine learning")], dtype=torch.long)
+context = torch.tensor([sp.encode("hidroponik")], dtype=torch.long)
 
 out = model.generate(context, max_new_tokens=100)
 
